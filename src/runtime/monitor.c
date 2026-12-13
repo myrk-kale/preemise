@@ -8,6 +8,8 @@ static pthread_cond_t ready = PTHREAD_COND_INITIALIZER;
 static pthread_t monitor;
 static Budget *active;
 static bool stopping;
+static bool running;
+static bool fork_registered;
 
 #define STALL_NS 50000000
 
@@ -78,10 +80,30 @@ static void *watch(void *unused)
     return NULL;
 }
 
+/* The monitor thread does not exist in a forked child, and the parent's
+   dispatch budgets belong to threads that do not exist either. The mutex
+   may also have been held by the monitor at the time of the fork. */
+static void after_fork_in_child(void)
+{
+    pthread_mutex_init(&lock, NULL);
+    pthread_cond_init(&ready, NULL);
+    active = NULL;
+    running = false;
+}
+
 int monitor_start(void)
 {
+    if (!fork_registered) {
+        int err = pthread_atfork(NULL, NULL, after_fork_in_child);
+        if (err)
+            return err;
+        fork_registered = true;
+    }
     stopping = false;
-    return pthread_create(&monitor, NULL, watch, NULL);
+    int err = pthread_create(&monitor, NULL, watch, NULL);
+    if (!err)
+        running = true;
+    return err;
 }
 
 void monitor_wake(void)
@@ -93,11 +115,14 @@ void monitor_wake(void)
 
 void monitor_stop(void)
 {
+    if (!running)
+        return;
     pthread_mutex_lock(&lock);
     stopping = true;
     pthread_cond_signal(&ready);
     pthread_mutex_unlock(&lock);
     pthread_join(monitor, NULL);
+    running = false;
 }
 
 /* A budget lives on the dispatch stack. Removing it under the monitor

@@ -12,6 +12,8 @@ identity. Installed once, before the first logical thread runs.
 from __future__ import annotations
 
 import _thread
+import functools
+import os
 import threading
 import types
 from collections import deque
@@ -142,6 +144,19 @@ class RLock:
         self._count = 0
 
 
+def _forbid_fork_in_tasks(real: Any) -> Any:
+    @functools.wraps(real)
+    def guarded(*args: Any, **kwargs: Any) -> Any:
+        if _task() is not None:
+            raise RuntimeError(
+                f"os.{real.__name__}() inside a Preemise task is not supported; "
+                "use subprocess or multiprocessing with the spawn method"
+            )
+        return real(*args, **kwargs)
+
+    return guarded
+
+
 def install() -> None:
     """Replaces the lock factories of threading and of the import system."""
     global _installed
@@ -156,4 +171,7 @@ def install() -> None:
     vars(imports).update(allocate_lock=Lock, RLock=RLock, get_ident=get_ident)
     bootstrap: Any = _bootstrap
     bootstrap._thread = imports
+    for name in ("fork", "forkpty"):
+        if hasattr(os, name):
+            setattr(os, name, _forbid_fork_in_tasks(getattr(os, name)))
     _installed = True

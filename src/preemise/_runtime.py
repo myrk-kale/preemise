@@ -30,6 +30,22 @@ _installed = False
 _closing = False
 _preemptions = 0
 _frame_preemptions = 0
+_forked = False
+
+
+def _after_fork_in_child() -> None:
+    """The workers and their tasks do not exist in a forked child."""
+    global _forked, _closing
+    if not (_installed or _workers):
+        return
+    _gate._at_fork_reinit()  # type: ignore[attr-defined]
+    _forked = True
+    _closing = False
+    _live.clear()
+    _workers.clear()
+
+
+os.register_at_fork(after_in_child=_after_fork_in_child)
 
 
 def configure(*, workers: int, quantum_us: int = 2000) -> None:
@@ -370,6 +386,11 @@ class Thread:
 
     def start(self) -> None:
         with _gate:
+            if _forked:
+                raise RuntimeError(
+                    "Preemise cannot start tasks in a process created by fork(); "
+                    "use subprocess or multiprocessing with the spawn method"
+                )
             if self._started or _closing:
                 raise RuntimeError("thread already started or runtime shutting down")
             _install_evaluator()
