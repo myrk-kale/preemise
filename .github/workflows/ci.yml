@@ -34,39 +34,48 @@ jobs:
 
   python:
     name: ${{ matrix.name }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: Tests
-            package: pytest==9.2.0
+          - name: Tests (x86-64)
+            os: ubuntu-24.04
+            python: "3.15.3"
+            command: python -m pytest
+          - name: Tests (x86-64, free-threaded)
+            os: ubuntu-24.04
+            python: "3.15.3t"
+            command: python -m pytest
+          - name: Tests (ARM64)
+            os: ubuntu-24.04-arm
+            python: "3.15.3"
+            command: python -m pytest
+          - name: Tests (ARM64, free-threaded)
+            os: ubuntu-24.04-arm
+            python: "3.15.3t"
             command: python -m pytest
           - name: mypy
-            package: mypy==2.4.1
-            command: python -m mypy .
+            os: ubuntu-24.04
+            python: "3.15.3"
+            command: python -m mypy
           - name: Ruff
-            package: ruff==0.17.7
+            os: ubuntu-24.04
+            python: "3.15.3"
             command: python -m ruff check .
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
-      - name: No Python files yet
-        if: matrix.name != 'Ruff' && hashFiles('**/*.py', '**/*.pyi') == ''
-        run: echo '::notice::Skipping this check because the repository has no Python files.'
-
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        if: matrix.name == 'Ruff' || hashFiles('**/*.py', '**/*.pyi') != ''
         with:
           version: '0.13.15'
-          python-version: '3.15'
+          python-version: ${{ matrix.python }}
           enable-cache: false
 
       - name: Run ${{ matrix.name }}
-        if: matrix.name == 'Ruff' || hashFiles('**/*.py', '**/*.pyi') != ''
         env:
-          PACKAGE: ${{ matrix.package }}
-        run: uv run --with "$PACKAGE" ${{ matrix.command }}
+          UV_PYTHON: ${{ matrix.python }}
+        run: uv run --locked ${{ matrix.command }}

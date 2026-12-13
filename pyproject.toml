@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=80"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "preemise"
+version = "0.2.0b1"
+description = "Preemptive logical threads for CPython 3.15"
+requires-python = "==3.15.3"
+dependencies = ["greenlet==3.5.6"]
+readme = "README.md"
+license = "MIT AND Python-2.0"
+license-files = ["LICENSE", "LICENSE.cpython"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["preemise*"]
+
+[dependency-groups]
+dev = ["pytest==9.2.0", "mypy==2.4.1", "ruff==0.17.7"]
+
+[tool.mypy]
+files = ["src", "tests", "benchmarks"]
+check_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = "greenlet"
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+faulthandler_timeout = 20
