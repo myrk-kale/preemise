@@ -4,7 +4,6 @@ Each scenario runs in its own interpreter: forking, signals and shutdown
 cannot be exercised safely inside the pytest process.
 """
 
-import os
 import signal
 import subprocess
 import sys
@@ -25,6 +24,7 @@ def run(script: str, timeout: float = 20.0) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         timeout=timeout,
+        check=False,
     )
 
 

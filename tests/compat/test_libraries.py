@@ -170,7 +170,7 @@ def test_httpx_sync(http_url: str, tls_url: tuple[str, str]) -> None:
 
 def test_boto3_against_a_local_endpoint(http_url: str) -> None:
     boto3 = pytest.importorskip("boto3")
-    from botocore.config import Config
+    from botocore.config import Config  # type: ignore[import-not-found]
 
     client = boto3.client(
         "s3",
@@ -211,7 +211,7 @@ def test_logging_socket_handler() -> None:
         while len(received) < COUNT and time.monotonic() < deadline:
             time.sleep(0.05)
         assert len(received) == COUNT
-        assert {pickle.loads(r)["msg"] for r in received} == {f"hello {i}" for i in range(COUNT)}  # noqa: S301
+        assert {pickle.loads(r)["msg"] for r in received} == {f"hello {i}" for i in range(COUNT)}
     finally:
         server.shutdown()
         server.server_close()
@@ -285,9 +285,12 @@ def test_real_dns_and_tls_to_a_public_host() -> None:
     def call() -> None:
         info = socket.getaddrinfo("example.com", 443, type=socket.SOCK_STREAM)
         context = ssl.create_default_context()
-        with socket.create_connection(info[0][4][:2], timeout=10) as raw:
-            with context.wrap_socket(raw, server_hostname="example.com") as tls:
-                versions.append(tls.version())
+        address = (str(info[0][4][0]), 443)
+        with (
+            socket.create_connection(address, timeout=10) as raw,
+            context.wrap_socket(raw, server_hostname="example.com") as tls,
+        ):
+            versions.append(tls.version())
 
     tasks = [p.Thread(target=call) for _ in range(4)]
     for task in tasks:
