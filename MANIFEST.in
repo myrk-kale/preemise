@@ -1,0 +1,5 @@
+include src/runtime/monitor.h src/runtime/iohook.h
+include benchmarks/compare.py benchmarks/evaluator.py benchmarks/linux-arm64.txt
+recursive-include src/evaluator *.h
+include src/evaluator/README.md src/evaluator/pgo_train.py
+include LICENSE.cpython
