@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "preemise"
-version = "0.1.0a1"
+version = "0.2.0b1"
 description = "Preemptive logical threads for CPython 3.15"
 requires-python = "==3.15.3"
 dependencies = ["greenlet==3.5.6"]

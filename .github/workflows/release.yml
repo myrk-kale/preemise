@@ -1,0 +1,113 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  draft:
+    name: Draft release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --prerelease \
+            --verify-tag --title "Preemise $TAG" --notes-file RELEASE_NOTES.md
+
+  wheels:
+    name: Wheel ${{ matrix.os }} ${{ matrix.python }}
+    needs: draft
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        python: ["3.15.3", "3.15.3t"]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.15'
+          python-version: ${{ matrix.python }}
+          enable-cache: false
+
+      - name: Build wheel
+        run: uv build --wheel --python "${{ matrix.python }}" --out-dir dist
+
+      - name: Smoke test the wheel in a clean environment
+        run: |
+          uv venv --python "${{ matrix.python }}" /tmp/smoke
+          uv pip install --python /tmp/smoke/bin/python dist/*.whl pytest==9.2.0
+          cd /tmp
+          /tmp/smoke/bin/python -I -c "import preemise, sys; print(preemise.__file__)"
+          /tmp/smoke/bin/python -I -m pytest -q "$GITHUB_WORKSPACE/tests" -p no:cacheprovider --rootdir=/tmp
+
+      - name: Upload wheel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release upload "$TAG" dist/*.whl --repo "$GITHUB_REPOSITORY" --clobber
+
+  sdist:
+    name: Source distribution
+    needs: draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.15'
+          python-version: "3.15.3"
+          enable-cache: false
+
+      - name: Build sdist and install it
+        run: |
+          uv build --sdist --python 3.15.3 --out-dir dist
+          uv venv --python 3.15.3 /tmp/sdist-env
+          uv pip install --python /tmp/sdist-env/bin/python dist/*.tar.gz
+          /tmp/sdist-env/bin/python -I -c "import preemise"
+
+      - name: Upload sdist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release upload "$TAG" dist/*.tar.gz --repo "$GITHUB_REPOSITORY" --clobber
+
+  publish:
+    name: Publish release
+    needs: [wheels, sdist]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Publish draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
